@@ -373,3 +373,32 @@ button.clue-dot { cursor: pointer; }
 }
 .preview-pill b { font-size: 14px; color: var(--pandan-d); }
 .preview-pill.zero b { color: var(--chilli); }
+
+/* ================= chip tray: steps, bigger targets, scroll affordance ================= */
+.qb-prompt-text { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.qb-steps { display: inline-flex; gap: 3px; flex: none; }
+.qb-steps i { width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--ink); background: var(--paper); }
+.qb-steps i.done { background: var(--pandan); }
+.qb-steps i.now { background: var(--yolk); transform: scale(1.2); }
+.qb-tray-wrap { position: relative; }
+.qb-tray .chip { min-height: 44px; }
+.qb-more { display: none; }
+@media (max-width: 599px) {
+  .qb-tray { scroll-snap-type: x proximity; scroll-padding: 0 12px; padding: 3px 2px 6px; }
+  .qb-tray .chip { scroll-snap-align: start; min-height: 46px; padding: 9px 15px; font-size: 15px; }
+  .qb-tray-wrap::before, .qb-tray-wrap::after {
+    content: ''; position: absolute; top: 0; bottom: 4px; width: 34px; pointer-events: none; opacity: 0; transition: opacity 0.2s; z-index: 2;
+  }
+  .qb-tray-wrap::before { left: -2px; background: linear-gradient(90deg, var(--paper), rgba(255,250,238,0)); }
+  .qb-tray-wrap::after { right: -2px; width: 64px; background: linear-gradient(270deg, var(--paper) 40%, rgba(255,250,238,0)); }
+  .qb-tray-wrap.more-left::before, .qb-tray-wrap.more-right::after { opacity: 1; }
+  .qb-more {
+    display: grid; place-items: center; position: absolute; right: 0; top: 50%; transform: translateY(-58%); z-index: 3;
+    width: 32px; height: 32px; border-radius: 50%; border: 2.5px solid var(--ink); background: var(--yolk);
+    font-family: var(--display); font-size: 22px; line-height: 1; padding: 0 0 3px 2px; box-shadow: 0 2px 0 var(--ink);
+    animation: more-nudge 1.4s ease-in-out infinite;
+  }
+  @keyframes more-nudge { 0%, 100% { transform: translate(0, -58%); } 50% { transform: translate(3px, -58%); } }
+}
+@media (prefers-reduced-motion: reduce) { .qb-more { animation: none; } }
+.qb-prompt-text > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

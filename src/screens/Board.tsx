@@ -204,13 +204,13 @@ export function Board({ name, onFinish }: { name: string; onFinish: (r: GameResu
   // First-run coaching: walk a new detective through clue 1 one chip at a time, until their first RUN.
   const coach = useMemo(() => {
     if (log.length > 0) return { suggest: null, guide: null }
-    if (isComplete(tokens)) return { suggest: null, guide: 'Nice. Now hit RUN ▶' }
+    if (isComplete(tokens)) return { suggest: null, guide: 'Nice! Now hit RUN ▶' }
     const target = CLUES[0].hint
     const onTrack = tokens.length < target.length && tokens.every((t, i) => JSON.stringify(t) === JSON.stringify(target[i]))
     if (!onTrack) return { suggest: null, guide: null }
     const next = target[tokens.length]
     const label = next.k === 'col' ? next.v : next.k === 'op' ? next.v : next.k === 'val' ? String(next.v) : ''
-    const guide = tokens.length === 0 ? `Clue 1 says slippers. Tap ${label} 👇` : `Now tap ${label} 👇`
+    const guide = tokens.length === 0 ? `Clue 1: tap ${label} 👇` : `Now tap ${label} 👇`
     return { suggest: next, guide }
   }, [log.length, tokens])
 

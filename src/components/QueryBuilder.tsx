@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   COLUMN_VALUES,
   COLUMNS,
@@ -43,20 +43,21 @@ export function QueryBuilder({
   const lastCol = [...tokens].reverse().find((t) => t.k === 'col') as { k: 'col'; v: Col } | undefined
   const add = (t: Token) => onChange([...tokens, t])
 
-  let chips: { key: string; label: string; cls: string; tok: Token }[] = []
+  let chips: { key: string; label: string; cls: string; tok: Token; aria?: string }[] = []
   if (exp === 'term') {
     if (last?.k !== 'not') chips.push({ key: 'not', label: 'NOT', cls: 'conj', tok: { k: 'not' } })
-    chips = chips.concat(COLUMNS.map((c) => ({ key: c, label: c, cls: 'col', tok: { k: 'col', v: c } as Token })))
+    chips = chips.concat(COLUMNS.map((c) => ({ key: c, label: c, cls: 'col', tok: { k: 'col', v: c } as Token, aria: `column ${c}` })))
   } else if (exp === 'op') {
     const ops: Op[] = ['=', '<>', 'IS NULL', 'IS NOT NULL']
     if (distinct) ops.push('IS DISTINCT FROM')
-    chips = ops.map((o) => ({ key: o, label: o, cls: o === 'IS DISTINCT FROM' ? 'new' : 'op', tok: { k: 'op', v: o } as Token }))
+    chips = ops.map((o) => ({ key: o, label: o, cls: o === 'IS DISTINCT FROM' ? 'new' : 'op', tok: { k: 'op', v: o } as Token, aria: `operator ${o === '=' ? 'equals' : o === '<>' ? 'not equal' : o}` }))
   } else if (exp === 'val' && lastCol) {
     chips = COLUMN_VALUES[lastCol.v].map((v) => ({
       key: String(v),
       label: fmtVal(v),
       cls: v === null ? 'val nullv' : 'val',
       tok: { k: 'val', v } as Token,
+      aria: `value ${v === null ? 'NULL' : String(v)}`,
     }))
   } else if (exp === 'joiner') {
     chips = [
@@ -84,6 +85,30 @@ export function QueryBuilder({
   }, [suggestKey, exp])
   const sameTok = (a: Token, b?: Token | null) => !!b && JSON.stringify(a) === JSON.stringify(b)
 
+  // Show fades + a nudge arrow when the tray has chips hiding off either edge (phones scroll it sideways).
+  const [edges, setEdges] = useState({ left: false, right: false })
+  const measure = useCallback(() => {
+    const el = tray.current
+    if (!el) return
+    const left = el.scrollLeft > 4
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4
+    setEdges((e) => (e.left === left && e.right === right ? e : { left, right }))
+  }, [])
+  useEffect(() => {
+    const el = tray.current
+    if (!el) return
+    if (!suggestKey) el.scrollTo({ left: 0 })
+    const t = setTimeout(measure, 350) // after the chips spring in
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => {
+      clearTimeout(t)
+      ro.disconnect()
+    }
+  }, [exp, chips.length, measure, suggestKey])
+  const nudgeRight = () => tray.current?.scrollBy({ left: tray.current.clientWidth * 0.7, behavior: 'smooth' })
+  const step = exp === 'term' ? 1 : exp === 'op' ? 2 : exp === 'val' ? 3 : 4
+
   return (
     <div className="qb">
       <div className="qb-console dark">
@@ -95,7 +120,14 @@ export function QueryBuilder({
       </div>
 
       <div className="qb-prompt">
-        <span className={guide ? 'qb-guide' : undefined}>{guide ?? PROMPT[exp]}</span>
+        <span className="qb-prompt-text">
+          <span className="qb-steps" aria-hidden>
+            {[1, 2, 3].map((n) => (
+              <i key={n} className={n < step ? 'done' : n === step ? 'now' : ''} />
+            ))}
+          </span>
+          <span className={guide ? 'qb-guide' : undefined} aria-live="polite">{guide ?? PROMPT[exp]}</span>
+        </span>
         <div style={{ display: 'flex', gap: 6 }}>
           <button className="chip" style={{ padding: '4px 10px', fontSize: 13 }} onClick={() => onChange(tokens.slice(0, -1))} disabled={!tokens.length} aria-label="Delete last chip">
             ⌫
@@ -106,7 +138,8 @@ export function QueryBuilder({
         </div>
       </div>
 
-      <div className="qb-tray" ref={tray}>
+      <div className={`qb-tray-wrap ${edges.left ? 'more-left' : ''} ${edges.right ? 'more-right' : ''}`}>
+      <div className="qb-tray" ref={tray} onScroll={measure} role="group" aria-label={PROMPT[exp]}>
         <AnimatePresence mode="popLayout" initial={false}>
           {chips.map((c, i) => (
             <motion.button
@@ -116,11 +149,18 @@ export function QueryBuilder({
               animate={{ scale: 1, opacity: 1, y: 0, transition: { delay: i * 0.03, type: 'spring', stiffness: 500, damping: 22 } }}
               exit={{ scale: 0.4, opacity: 0, transition: { duration: 0.1 } }}
               onClick={() => add(c.tok)}
+              aria-label={c.aria}
             >
               {c.label}
             </motion.button>
           ))}
         </AnimatePresence>
+      </div>
+      {edges.right && (
+        <button className="qb-more" onClick={nudgeRight} aria-label="Show more chips">
+          ›
+        </button>
+      )}
       </div>
 
       <button className={`btn block ${ready ? '' : 'ghost'} ${ready && guide ? 'pulse' : ''}`} onClick={onRun} disabled={!ready}>
