@@ -402,3 +402,16 @@ button.clue-dot { cursor: pointer; }
 }
 @media (prefers-reduced-motion: reduce) { .qb-more { animation: none; } }
 .qb-prompt-text > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ================= juice: mute toggle, reduced motion ================= */
+.mute-btn {
+  width: 34px; height: 34px; border-radius: 50%; border: 2.5px solid var(--ink); background: var(--paper);
+  display: grid; place-items: center; font-size: 15px; padding: 0; box-shadow: 0 2px 0 var(--ink); flex: none;
+}
+.mute-btn[aria-pressed='true'] { background: var(--bg-2); }
+.mute-btn:focus-visible { outline: 3px solid var(--pandan); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .shake { animation: none; }
+  .confetti span { animation: none; display: none; }
+  .clue-fill, .cell .art { transition: none; }
+}

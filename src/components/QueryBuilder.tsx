@@ -11,6 +11,7 @@ import {
   type Op,
   type Token,
 } from '../sql/engine'
+import { sfx } from '../lib/sfx'
 import { SqlLine } from './SqlLine'
 
 const PROMPT = {
@@ -41,7 +42,10 @@ export function QueryBuilder({
   const exp = expecting(tokens)
   const last = tokens[tokens.length - 1]
   const lastCol = [...tokens].reverse().find((t) => t.k === 'col') as { k: 'col'; v: Col } | undefined
-  const add = (t: Token) => onChange([...tokens, t])
+  const add = (t: Token) => {
+    sfx.tap()
+    onChange([...tokens, t])
+  }
 
   let chips: { key: string; label: string; cls: string; tok: Token; aria?: string }[] = []
   if (exp === 'term') {
@@ -139,28 +143,28 @@ export function QueryBuilder({
       </div>
 
       <div className={`qb-tray-wrap ${edges.left ? 'more-left' : ''} ${edges.right ? 'more-right' : ''}`}>
-      <div className="qb-tray" ref={tray} onScroll={measure} role="group" aria-label={PROMPT[exp]}>
-        <AnimatePresence mode="popLayout" initial={false}>
-          {chips.map((c, i) => (
-            <motion.button
-              key={`${exp}-${c.key}`}
-              className={`chip ${c.cls} ${sameTok(c.tok, suggest) ? 'suggest' : ''}`}
-              initial={{ scale: 0.4, opacity: 0, y: 8 }}
-              animate={{ scale: 1, opacity: 1, y: 0, transition: { delay: i * 0.03, type: 'spring', stiffness: 500, damping: 22 } }}
-              exit={{ scale: 0.4, opacity: 0, transition: { duration: 0.1 } }}
-              onClick={() => add(c.tok)}
-              aria-label={c.aria}
-            >
-              {c.label}
-            </motion.button>
-          ))}
-        </AnimatePresence>
-      </div>
-      {edges.right && (
-        <button className="qb-more" onClick={nudgeRight} aria-label="Show more chips">
-          ›
-        </button>
-      )}
+        <div className="qb-tray" ref={tray} onScroll={measure} role="group" aria-label={PROMPT[exp]}>
+          <AnimatePresence mode="popLayout" initial={false}>
+            {chips.map((c, i) => (
+              <motion.button
+                key={`${exp}-${c.key}`}
+                className={`chip ${c.cls} ${sameTok(c.tok, suggest) ? 'suggest' : ''}`}
+                initial={{ scale: 0.4, opacity: 0, y: 8 }}
+                animate={{ scale: 1, opacity: 1, y: 0, transition: { delay: i * 0.03, type: 'spring', stiffness: 500, damping: 22 } }}
+                exit={{ scale: 0.4, opacity: 0, transition: { duration: 0.1 } }}
+                onClick={() => add(c.tok)}
+                aria-label={c.aria}
+              >
+                {c.label}
+              </motion.button>
+            ))}
+          </AnimatePresence>
+        </div>
+        {edges.right && (
+          <button className="qb-more" onClick={nudgeRight} aria-label="Show more chips">
+            ›
+          </button>
+        )}
       </div>
 
       <button className={`btn block ${ready ? '' : 'ghost'} ${ready && guide ? 'pulse' : ''}`} onClick={onRun} disabled={!ready}>

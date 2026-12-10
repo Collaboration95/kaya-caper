@@ -15,6 +15,7 @@ import { fmtTime } from '../data/players'
 import { SUSPECTS, THIEF_ID } from '../data/suspects'
 import { accuse as apiAccuse, nullHint, runQueries, savePlayer, usePresenceCount } from '../lib/api'
 import { useNow, useShake } from '../lib/hooks'
+import { setMuted, sfx, useMuted } from '../lib/sfx'
 import { evaluate, isComplete, nullSafe, parse, runAll, tokensToParts, type Expr, type Token } from '../sql/engine'
 
 export interface GameResult {
@@ -61,6 +62,7 @@ export function Board({ name, onFinish }: { name: string; onFinish: (r: GameResu
   const [shakeCls, shake] = useShake()
   const endMs = useRef(0)
   const live = usePresenceCount('board')
+  const muted = useMuted()
   // make sure the room feed shows a name even if the player deep-linked past the join screen
   useEffect(() => {
     savePlayer(name).catch(() => {})
@@ -127,13 +129,19 @@ export function Board({ name, onFinish }: { name: string; onFinish: (r: GameResu
     setTokens([])
     setQueries((q) => q + 1)
     setZeroNoNull(false)
+    const before = state.survivors.size
     const res = await exec(next, true)
+    sfx.poof(before - res.survivors.size)
     if (res.survivors.size === 0) {
+      sfx.zero()
       shake()
       const hint = await hintFor(next)
       if (hint) {
         setCulprit(hint.culprit)
-        setTimeout(() => setReveal({ q: hint.q }), 700)
+        setTimeout(() => {
+          sfx.mystery()
+          setReveal({ q: hint.q })
+        }, 700)
       } else setZeroNoNull(true)
     }
   }
@@ -224,6 +232,15 @@ export function Board({ name, onFinish }: { name: string; onFinish: (r: GameResu
         <div className="topbar-stats">
           <span className="stat"><small>time</small><b className="mono">{fmtTime(done ? endMs.current : elapsed)}</b></span>
           <span className="stat"><small>queries</small><b className="mono">{queries}</b></span>
+          <button
+            className="mute-btn"
+            onClick={() => setMuted(!muted)}
+            aria-label={muted ? 'Turn sound and vibration on' : 'Mute sound and vibration'}
+            aria-pressed={muted}
+            title={muted ? 'Sound off' : 'Sound on'}
+          >
+            {muted ? '🔇' : '🔊'}
+          </button>
           <span className="pill hide-sm" title={offline ? 'Offline: queries run in your browser' : 'Queries run in Postgres'}><span className="live-dot" style={offline ? { background: 'var(--ink-3)' } : undefined} />{offline ? 'offline' : `${live} live`}</span>
         </div>
       </header>
@@ -232,7 +249,11 @@ export function Board({ name, onFinish }: { name: string; onFinish: (r: GameResu
         <section className="board-main">
           <div className="clue-zone">
             <AnimatePresence mode="wait">
-              <ClueCard key={clue.id} clue={clue} onTap={() => !busy && setTokens(clue.hint)} />
+              <ClueCard key={clue.id} clue={clue} onTap={() => {
+                  if (busy) return
+                  sfx.tap()
+                  setTokens(clue.hint)
+                }} />
             </AnimatePresence>
             <div className="clue-meta">
               <div className="clue-dots">

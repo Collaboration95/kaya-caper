@@ -3,12 +3,22 @@ import { useEffect } from 'react'
 import { SuspectArt } from '../art/SuspectArt'
 import { Handcuffs } from '../art/Props'
 import type { Suspect } from '../data/suspects'
+import { sfx } from '../lib/sfx'
 
 export function AccuseOverlay({ s, correct, onDone }: { s: Suspect; correct: boolean; onDone: () => void }) {
   useEffect(() => {
     const t = setTimeout(onDone, 2600)
     return () => clearTimeout(t)
   }, [onDone])
+  // sound lands with the cuffs (0.45 s delay + spring) and the stamp (1.05 s)
+  useEffect(() => {
+    const a = setTimeout(() => (correct ? sfx.clank() : sfx.wrong()), 560)
+    const b = setTimeout(() => correct && sfx.win(), 1120)
+    return () => {
+      clearTimeout(a)
+      clearTimeout(b)
+    }
+  }, [correct])
 
   return (
     <motion.div className="accuse" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>

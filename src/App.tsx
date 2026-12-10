@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { useCallback, useEffect, useState } from 'react'
 import { THIEF_ID } from './data/suspects'
 import { Attract } from './screens/Attract'
@@ -43,37 +43,39 @@ export default function App() {
   }
 
   return (
-    <AnimatePresence mode="wait">
-      <motion.div
-        key={screen + round}
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -14 }}
-        transition={{ duration: 0.25 }}
-      >
-        {screen === 'home' && <Attract onStart={() => go('join')} onBoard={() => go('leaderboard')} />}
-        {screen === 'join' && (
-          <Join
-            onBack={() => go('home')}
-            onJoined={(n) => {
-              setName(n)
-              go('brief')
-            }}
-          />
-        )}
-        {screen === 'brief' && <Briefing name={name} onOpen={() => go('board')} />}
-        {screen === 'board' && (
-          <Board
-            name={name}
-            onFinish={(r) => {
-              setResult(r)
-              go('result')
-            }}
-          />
-        )}
-        {screen === 'result' && <Result result={result ?? DEMO_RESULT} name={name} onBoard={() => go('leaderboard')} onAgain={again} />}
-        {screen === 'leaderboard' && <Leaderboard onHome={() => go('home')} onAgain={again} />}
-      </motion.div>
-    </AnimatePresence>
+    <MotionConfig reducedMotion="user">
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={screen + round}
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -14 }}
+          transition={{ duration: 0.25 }}
+        >
+          {screen === 'home' && <Attract onStart={() => go('join')} onBoard={() => go('leaderboard')} />}
+          {screen === 'join' && (
+            <Join
+              onBack={() => go('home')}
+              onJoined={(n) => {
+                setName(n)
+                go('brief')
+              }}
+            />
+          )}
+          {screen === 'brief' && <Briefing name={name} onOpen={() => go('board')} />}
+          {screen === 'board' && (
+            <Board
+              name={name}
+              onFinish={(r) => {
+                setResult(r)
+                go('result')
+              }}
+            />
+          )}
+          {screen === 'result' && <Result result={result ?? DEMO_RESULT} name={name} onBoard={() => go('leaderboard')} onAgain={again} />}
+          {screen === 'leaderboard' && <Leaderboard onHome={() => go('home')} onAgain={again} />}
+        </motion.div>
+      </AnimatePresence>
+    </MotionConfig>
   )
 }
