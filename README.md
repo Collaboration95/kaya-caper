@@ -1,4 +1,4 @@
-<img src="docs/art/kopi.png" width="128" height="128" alt="Detective Kopi, a kopi cup in a deerstalker">
+<img src="docs/art/kopi-animated.svg" width="180" height="180" alt="Detective Kopi, a kopi cup in a deerstalker, sweeps a magnifying glass and catches a sneaky violet NULL ghost">
 
 # Kaya Caper: a hawker whodunit you solve with SQL
 
