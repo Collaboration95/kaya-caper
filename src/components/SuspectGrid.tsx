@@ -8,10 +8,12 @@ interface CellProps {
   s: Suspect
   alive: boolean
   glow?: 'null' | 'cuffed' | 'pick'
+  /** this face would poof if the query being built ran now */
+  doomed?: boolean
   onPick?: (id: number) => void
 }
 
-const Cell = memo(function Cell({ s, alive, glow, onPick }: CellProps) {
+const Cell = memo(function Cell({ s, alive, glow, doomed, onPick }: CellProps) {
   const prev = useRef(alive)
   const [poofKey, setPoofKey] = useState(0)
   const [revived, setRevived] = useState(0)
@@ -23,12 +25,17 @@ const Cell = memo(function Cell({ s, alive, glow, onPick }: CellProps) {
 
   // scatter the poofs so a big WHERE ripples across the grid instead of blinking
   const delay = ((s.id * 7) % 13) * 0.028
-  const cls = ['cell', !alive && glow !== 'null' && glow !== 'cuffed' ? 'dead' : '', glow === 'null' ? 'null-glow' : '', glow === 'cuffed' ? 'cuffed' : '', glow === 'pick' ? 'pick' : '']
+  const cls = ['cell', !alive && glow !== 'null' && glow !== 'cuffed' ? 'dead' : '', glow === 'null' ? 'null-glow' : '', glow === 'cuffed' ? 'cuffed' : '', glow === 'pick' ? 'pick' : '', alive && doomed ? 'doomed' : '']
     .filter(Boolean)
     .join(' ')
 
   return (
-    <button className={cls} onClick={onPick ? () => onPick(s.id) : undefined} tabIndex={onPick ? 0 : -1} aria-label={s.name}>
+    <button
+      className={cls}
+      onClick={onPick ? () => onPick(s.id) : undefined}
+      tabIndex={onPick ? 0 : -1}
+      aria-label={`${s.name}${alive ? (doomed ? ', would be cleared by this query' : '') : ', cleared'}`}
+    >
       <motion.div
         key={revived}
         className="art"
@@ -75,19 +82,22 @@ export function SuspectGrid({
   suspects,
   survivors,
   glow,
+  preview,
   onPick,
   className = '',
 }: {
   suspects: Suspect[]
   survivors: Set<number>
   glow?: Map<number, 'null' | 'cuffed' | 'pick'>
+  /** ids the query being built would remove */
+  preview?: Set<number> | null
   onPick?: (id: number) => void
   className?: string
 }) {
   return (
     <div className={`grid ${className}`}>
       {suspects.map((s) => (
-        <Cell key={s.id} s={s} alive={survivors.has(s.id)} glow={glow?.get(s.id)} onPick={onPick} />
+        <Cell key={s.id} s={s} alive={survivors.has(s.id)} glow={glow?.get(s.id)} doomed={preview?.has(s.id)} onPick={onPick} />
       ))}
     </div>
   )

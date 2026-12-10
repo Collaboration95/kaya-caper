@@ -362,3 +362,14 @@ button.clue-dot { cursor: pointer; }
 @media (max-width: 599px) {
   .clue-fill { font-size: 9.5px; padding: 4px 6px; }
 }
+
+/* ================= preview before RUN ================= */
+.status-row { gap: 10px; }
+.cell.doomed .art { filter: grayscale(0.85) brightness(0.85); opacity: 0.42; }
+.cell .art { transition: opacity 0.18s, filter 0.18s; }
+.preview-pill {
+  font-weight: 900; font-size: 13px; padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+  background: var(--paper); border: 2px solid var(--ink); box-shadow: 0 2px 0 var(--ink);
+}
+.preview-pill b { font-size: 14px; color: var(--pandan-d); }
+.preview-pill.zero b { color: var(--chilli); }

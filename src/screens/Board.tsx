@@ -15,7 +15,7 @@ import { fmtTime } from '../data/players'
 import { SUSPECTS, THIEF_ID } from '../data/suspects'
 import { accuse as apiAccuse, nullHint, runQueries, savePlayer, usePresenceCount } from '../lib/api'
 import { useNow, useShake } from '../lib/hooks'
-import { isComplete, nullSafe, parse, runAll, tokensToParts, type Expr, type Token } from '../sql/engine'
+import { evaluate, isComplete, nullSafe, parse, runAll, tokensToParts, type Expr, type Token } from '../sql/engine'
 
 export interface GameResult {
   win: boolean
@@ -74,6 +74,16 @@ export function Board({ name, onFinish }: { name: string; onFinish: (r: GameResu
   const local = useMemo(() => runAll(SUSPECTS, log.map((l) => l.tokens)), [log])
   const outcome = state
   const left = outcome.survivors.size
+
+  // Preview before RUN: the local engine says which faces the chips so far would clear. The real run stays in Postgres.
+  const preview = useMemo(() => {
+    if (busy || !isComplete(tokens)) return null
+    const e = parse(tokens)
+    if (!e) return null
+    const gone = new Set<number>()
+    for (const s of SUSPECTS) if (state.survivors.has(s.id) && evaluate(e, s) !== true) gone.add(s.id)
+    return gone
+  }, [tokens, state.survivors, busy])
 
   const goOffline = () => {
     offlineRef.current = true
@@ -259,13 +269,28 @@ export function Board({ name, onFinish }: { name: string; onFinish: (r: GameResu
               <b style={{ color: left === 0 ? 'var(--chilli)' : undefined }}>{left}</b>
               <span>of 64 suspects left</span>
             </motion.div>
+            <AnimatePresence>
+              {preview && (
+                <motion.span
+                  key="preview"
+                  className={`preview-pill ${left - preview.size === 0 ? 'zero' : ''}`}
+                  initial={{ opacity: 0, x: -8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0 }}
+                  aria-live="polite"
+                >
+                  RUN → <b className="mono">{left - preview.size}</b> left
+                </motion.span>
+              )}
+            </AnimatePresence>
+            <span style={{ flex: 1 }} />
             {log.length > 0 && (
               <button className="chip" style={{ fontSize: 12, padding: '5px 10px' }} onClick={undo}>↶ undo #{log.length}</button>
             )}
           </div>
 
           <div className={`grid-wrap ${shakeCls}`}>
-            <SuspectGrid suspects={SUSPECTS} survivors={outcome.survivors} glow={glow} onPick={setPicked} />
+            <SuspectGrid suspects={SUSPECTS} survivors={outcome.survivors} glow={glow} preview={preview} onPick={setPicked} />
             <AnimatePresence>
               {zeroNotNull && (
                 <motion.div className="grid-toast" initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ opacity: 0 }}>
