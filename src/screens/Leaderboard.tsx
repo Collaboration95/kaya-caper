@@ -57,6 +57,15 @@ export function Leaderboard({ onHome, onAgain }: { onHome: () => void; onAgain: 
         </div>
       </div>
 
+      {rows && rows.length > 0 && (
+        <button className="peek-challenge lb-challenge" onClick={onAgain}>
+          <span>
+            🎯 <b>Challenge:</b> beat {rows[0].player_name}’s <b>{rows[0].queries} queries</b> in {fmtTime(rows[0].ms)}
+          </span>
+          <span className="peek-go">Play →</span>
+        </button>
+      )}
+
       <div className="lb-grid">
         <div className="card lb-table">
           <div className="lb-row lb-th">

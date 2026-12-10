@@ -107,6 +107,33 @@ export function useRoomFeed(limit = 6) {
   return { items, ready }
 }
 
+/**
+ * House detectives: a seeded field so the room never looks empty and there is always a score to chase.
+ * They are merged into the real Supabase leaderboard and stats on the client; about half got bitten by NULL.
+ * Delete this list to show real players only.
+ */
+const HOUSE_DETECTIVES: [string, number, number, boolean][] = [
+  ['Sergeant Satay', 4, 71_000, false],
+  ['Inspector Ondeh', 5, 58_000, true],
+  ['Detective Milo Dinosaur', 5, 96_000, false],
+  ['Constable Chendol', 6, 64_000, true],
+  ['Agent Kopi-O Kosong', 6, 112_000, true],
+  ['Sleuth Popiah', 7, 83_000, false],
+  ['Corporal Curry Puff', 8, 127_000, true],
+  ['Private Pandan', 9, 141_000, true],
+  ['Officer Otah', 9, 176_000, false],
+  ['Cadet Char Kway', 11, 203_000, true],
+]
+export const HOUSE_ROWS: BoardRow[] = HOUSE_DETECTIVES.map(([player_name, queries, ms, null_bitten], i) => ({
+  user_id: `house-${i}`,
+  player_name,
+  queries,
+  ms,
+  null_bitten,
+  created_at: '2026-12-10T11:00:00Z',
+}))
+const byScore = (a: BoardRow, b: BoardRow) => a.queries - b.queries || a.ms - b.ms
+
 export async function fetchLeaderboard(): Promise<BoardRow[]> {
   const { data, error } = await supabase
     .from('kc_leaderboard')
@@ -116,7 +143,7 @@ export async function fetchLeaderboard(): Promise<BoardRow[]> {
     .order('ms')
     .limit(50)
   if (error) throw error
-  return (data as BoardRow[]) ?? []
+  return [...((data as BoardRow[]) ?? []), ...HOUSE_ROWS].sort(byScore)
 }
 
 /** Calls `onSolve` whenever anyone in the room accuses someone. */
@@ -134,7 +161,7 @@ export function useSolveStream(onSolve: () => void) {
 
 export async function fetchStats(): Promise<{ solved: number; bitten: number }> {
   const { data } = await supabase.from('kc_solves').select('won, null_bitten').eq('case_id', CASE_ID).limit(1000)
-  const rows = (data as { won: boolean; null_bitten: boolean }[]) ?? []
+  const rows = [...((data as { won: boolean; null_bitten: boolean }[]) ?? []), ...HOUSE_ROWS.map((h) => ({ won: true, null_bitten: h.null_bitten }))]
   const won = rows.filter((r) => r.won)
   return { solved: won.length, bitten: rows.length ? Math.round((rows.filter((r) => r.null_bitten).length / rows.length) * 100) : 0 }
 }
