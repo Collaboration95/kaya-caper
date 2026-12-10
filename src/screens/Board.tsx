@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Kopi } from '../art/Kopi'
 import { AccuseOverlay } from '../components/AccuseOverlay'
 import { ClueCard } from '../components/ClueCard'
@@ -13,12 +13,14 @@ import { SuspectGrid } from '../components/SuspectGrid'
 import { CASE, CLUE_INTERVAL_MS, CLUES } from '../data/case'
 import { fmtTime } from '../data/players'
 import { SUSPECTS, THIEF_ID } from '../data/suspects'
+import { accuse as apiAccuse, nullHint, runQueries, savePlayer, usePresenceCount } from '../lib/api'
 import { useNow, useShake } from '../lib/hooks'
-import { nullSafe, runAll, tokensToParts, type Token } from '../sql/engine'
+import { isComplete, nullSafe, parse, runAll, tokensToParts, type Expr, type Token } from '../sql/engine'
 
 export interface GameResult {
   win: boolean
   accusedId: number
+  culpritId: number
   queries: number
   ms: number
   nullBitten: boolean
@@ -30,6 +32,14 @@ interface LogEntry {
   replaced?: Token[]
 }
 
+interface RunState {
+  survivors: Set<number>
+  rowsAfter: number[]
+}
+
+const ALL = new Set(SUSPECTS.map((s) => s.id))
+const toExprs = (entries: LogEntry[]) => entries.map((e) => parse(e.tokens) as Expr)
+
 export function Board({ name, onFinish }: { name: string; onFinish: (r: GameResult) => void }) {
   const [start] = useState(() => Date.now())
   const [log, setLog] = useState<LogEntry[]>([])
@@ -39,76 +49,143 @@ export function Board({ name, onFinish }: { name: string; onFinish: (r: GameResu
   const [reveal, setReveal] = useState<{ q: number } | null>(null)
   const [fixed, setFixed] = useState(false)
   const [picked, setPicked] = useState<number | null>(null)
-  const [accusing, setAccusing] = useState<number | null>(null)
+  const [verdict, setVerdict] = useState<{ id: number; correct: boolean; culprit: number } | null>(null)
+  const [accusingId, setAccusingId] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
+  const [state, setState] = useState<RunState>({ survivors: ALL, rowsAfter: [] })
+  const [culprit, setCulprit] = useState<number | null>(null)
+  const [zeroNoNull, setZeroNoNull] = useState(false)
+  const [offline, setOffline] = useState(false)
+  const offlineRef = useRef(false)
   const [shakeCls, shake] = useShake()
   const endMs = useRef(0)
+  const live = usePresenceCount('board')
+  // make sure the room feed shows a name even if the player deep-linked past the join screen
+  useEffect(() => {
+    savePlayer(name).catch(() => {})
+  }, [name])
 
   const elapsed = useNow(!done, start)
   const clueCount = Math.min(CLUES.length, 1 + Math.floor(elapsed / CLUE_INTERVAL_MS))
   const nextIn = clueCount < CLUES.length ? CLUE_INTERVAL_MS - (elapsed % CLUE_INTERVAL_MS) : 0
 
-  const history = useMemo(() => log.map((l) => l.tokens), [log])
-  const outcome = useMemo(() => runAll(SUSPECTS, history), [history])
+  // Local three-valued engine: only used to label "eliminated by query #n" and as an offline fallback.
+  const local = useMemo(() => runAll(SUSPECTS, log.map((l) => l.tokens)), [log])
+  const outcome = state
   const left = outcome.survivors.size
-  const thiefDrop = outcome.dropped.get(THIEF_ID)
-  const zeroNotNull = left === 0 && log.length > 0 && !thiefDrop?.byNull
 
-  const run = () => {
-    if (busy) return
+  const goOffline = () => {
+    offlineRef.current = true
+    setOffline(true)
+  }
+
+  /** Runs the whole chain in Postgres (read-only role). Falls back to the local engine if the network fails. */
+  const exec = async (entries: LogEntry[], logIt: boolean): Promise<RunState> => {
+    setBusy(true)
+    let res: RunState
+    try {
+      if (offlineRef.current) throw new Error('offline')
+      const r = await runQueries(toExprs(entries), logIt)
+      res = { survivors: new Set(r.survivors), rowsAfter: r.rows_after }
+    } catch {
+      goOffline()
+      const o = runAll(SUSPECTS, entries.map((e) => e.tokens))
+      res = { survivors: o.survivors, rowsAfter: o.rowsAfter }
+    }
+    setState(res)
+    setBusy(false)
+    return res
+  }
+
+  const hintFor = async (entries: LogEntry[]) => {
+    if (!offlineRef.current) {
+      try {
+        return await nullHint(toExprs(entries))
+      } catch {
+        goOffline()
+      }
+    }
+    const d = runAll(SUSPECTS, entries.map((e) => e.tokens)).dropped.get(THIEF_ID)
+    return d?.byNull ? { culprit: THIEF_ID, q: d.q } : null
+  }
+
+  const run = async () => {
+    if (busy || !isComplete(tokens)) return
     const next = [...log, { tokens }]
-    const res = runAll(SUSPECTS, next.map((l) => l.tokens))
     setLog(next)
     setTokens([])
     setQueries((q) => q + 1)
-    setBusy(true)
-    setTimeout(() => setBusy(false), 650)
+    setZeroNoNull(false)
+    const res = await exec(next, true)
     if (res.survivors.size === 0) {
       shake()
-      const d = res.dropped.get(THIEF_ID)
-      if (d?.byNull) setTimeout(() => setReveal({ q: d.q }), 900)
+      const hint = await hintFor(next)
+      if (hint) {
+        setCulprit(hint.culprit)
+        setTimeout(() => setReveal({ q: hint.q }), 700)
+      } else setZeroNoNull(true)
     }
   }
 
   const applyFix = () => {
     if (!reveal) return
     const q = reveal.q
-    setLog((l) => l.map((e, i) => (i === q ? { tokens: nullSafe(e.tokens), replaced: e.tokens } : e)))
+    const next = log.map((e, i) => (i === q ? { tokens: nullSafe(e.tokens), replaced: e.tokens } : e))
+    setLog(next)
     setQueries((n) => n + 1)
     setDistinct(true)
     setFixed(true)
     setReveal(null)
+    exec(next, false)
   }
 
-  const undo = () => setLog((l) => l.slice(0, -1))
+  const undo = () => {
+    const next = log.slice(0, -1)
+    setLog(next)
+    setZeroNoNull(false)
+    exec(next, false)
+  }
 
-  const accuse = (id: number) => {
+  const accuse = async (id: number) => {
     setPicked(null)
     endMs.current = Date.now() - start
     setDone(true)
-    setAccusing(id)
+    setAccusingId(id)
+    let v: { id: number; correct: boolean; culprit: number }
+    try {
+      if (offlineRef.current) throw new Error('offline')
+      const r = await apiAccuse(id, queries, endMs.current, fixed)
+      v = { id, correct: r.correct, culprit: r.culprit }
+    } catch {
+      v = { id, correct: id === THIEF_ID, culprit: THIEF_ID }
+    }
+    setVerdict(v)
   }
 
   const finish = useCallback(() => {
-    if (accusing === null) return
+    if (!verdict) return
+    const bitten = fixed || !!runAll(SUSPECTS, log.map((l) => l.tokens)).dropped.get(verdict.culprit)?.byNull
     onFinish({
-      win: accusing === THIEF_ID,
-      accusedId: accusing,
+      win: verdict.correct,
+      accusedId: verdict.id,
+      culpritId: verdict.culprit,
       queries,
       ms: endMs.current,
-      nullBitten: !!thiefDrop?.byNull || fixed,
+      nullBitten: bitten,
       fixed,
     })
-  }, [accusing, onFinish, queries, thiefDrop, fixed])
+  }, [verdict, onFinish, queries, fixed, log])
 
   const glow = useMemo(() => {
     const m = new Map<number, 'null' | 'cuffed' | 'pick'>()
-    if (reveal) m.set(THIEF_ID, 'null')
+    if (reveal && culprit !== null) m.set(culprit, 'null')
     if (picked !== null) m.set(picked, 'pick')
     return m
-  }, [reveal, picked])
+  }, [reveal, picked, culprit])
 
+  const zeroNotNull = zeroNoNull && left === 0
+  const accusing = accusingId
   const lastSurvivor = left === 1 ? [...outcome.survivors][0] : null
   const clue = CLUES[clueCount - 1]
 
@@ -122,7 +199,7 @@ export function Board({ name, onFinish }: { name: string; onFinish: (r: GameResu
         <div className="topbar-stats">
           <span className="stat"><small>time</small><b className="mono">{fmtTime(done ? endMs.current : elapsed)}</b></span>
           <span className="stat"><small>queries</small><b className="mono">{queries}</b></span>
-          <span className="pill hide-sm"><span className="live-dot" />48 live</span>
+          <span className="pill hide-sm" title={offline ? 'Offline: queries run in your browser' : 'Queries run in Postgres'}><span className="live-dot" style={offline ? { background: 'var(--ink-3)' } : undefined} />{offline ? 'offline' : `${live} live`}</span>
         </div>
       </header>
 
@@ -208,7 +285,7 @@ export function Board({ name, onFinish }: { name: string; onFinish: (r: GameResu
                       {l.replaced && <SqlLine parts={tokensToParts(l.replaced)} prefix={false} strike />}
                       <SqlLine parts={tokensToParts(l.tokens)} prefix={false} />
                     </div>
-                    <span className={`rows ${outcome.rowsAfter[i] === 0 ? 'zero' : ''}`}>{outcome.rowsAfter[i]}</span>
+                    <span className={`rows ${outcome.rowsAfter[i] === 0 ? 'zero' : ''}`}>{busy && i >= outcome.rowsAfter.length ? '…' : outcome.rowsAfter[i]}</span>
                   </motion.li>
                 ))}
               </ol>
@@ -226,14 +303,14 @@ export function Board({ name, onFinish }: { name: string; onFinish: (r: GameResu
           <Dossier
             key="dossier"
             s={SUSPECTS[picked]}
-            status={{ alive: outcome.survivors.has(picked), q: outcome.dropped.get(picked)?.q }}
+            status={{ alive: outcome.survivors.has(picked), q: local.dropped.get(picked)?.q }}
             revealNull={fixed}
             onClose={() => setPicked(null)}
             onAccuse={() => accuse(picked)}
           />
         )}
-        {reveal && <NullReveal key="reveal" thief={SUSPECTS[THIEF_ID]} query={log[reveal.q].tokens} qIndex={reveal.q} onFix={applyFix} />}
-        {accusing !== null && <AccuseOverlay key="accuse" s={SUSPECTS[accusing]} correct={accusing === THIEF_ID} onDone={finish} />}
+        {reveal && culprit !== null && <NullReveal key="reveal" thief={SUSPECTS[culprit]} query={log[reveal.q].tokens} qIndex={reveal.q} onFix={applyFix} />}
+        {verdict && <AccuseOverlay key="accuse" s={SUSPECTS[verdict.id]} correct={verdict.correct} onDone={finish} />}
       </AnimatePresence>
     </div>
   )

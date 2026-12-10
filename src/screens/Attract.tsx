@@ -4,15 +4,17 @@ import { DemoBoard } from '../components/DemoBoard'
 import { Logo } from '../components/Logo'
 import { Ticker } from '../components/Ticker'
 import { useMediaQuery } from '../lib/hooks'
+import { usePresenceCount } from '../lib/api'
 
 export function Attract({ onStart, onBoard }: { onStart: () => void; onBoard: () => void }) {
   const wide = useMediaQuery('(min-width: 960px)')
+  const live = usePresenceCount('home')
   return (
     <div className="attract">
       <section className="hero">
         <div className="hero-copy">
           <motion.div initial={{ y: -10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="pill" style={{ alignSelf: 'flex-start' }}>
-            <span className="live-dot" /> LIVE · 48 detectives on case #042
+            <span className="live-dot" /> LIVE · {live} {live === 1 ? 'detective' : 'detectives'} on case #042
           </motion.div>
           <div className="hero-brand">
             <motion.div initial={{ scale: 0.6, rotate: -8, opacity: 0 }} animate={{ scale: 1, rotate: -3, opacity: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 14 }}>

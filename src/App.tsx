@@ -17,7 +17,7 @@ const fromHash = (): Screen => {
 }
 
 // Lets each screen be opened directly (e.g. #/result) while prototyping.
-const DEMO_RESULT: GameResult = { win: true, accusedId: THIEF_ID, queries: 5, ms: 63_000, nullBitten: true, fixed: true }
+const DEMO_RESULT: GameResult = { win: true, accusedId: THIEF_ID, culpritId: THIEF_ID, queries: 5, ms: 63_000, nullBitten: true, fixed: true }
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>(fromHash)
@@ -72,7 +72,7 @@ export default function App() {
           />
         )}
         {screen === 'result' && <Result result={result ?? DEMO_RESULT} name={name} onBoard={() => go('leaderboard')} onAgain={again} />}
-        {screen === 'leaderboard' && <Leaderboard name={name} result={result ?? DEMO_RESULT} onHome={() => go('home')} onAgain={again} />}
+        {screen === 'leaderboard' && <Leaderboard onHome={() => go('home')} onAgain={again} />}
       </motion.div>
     </AnimatePresence>
   )

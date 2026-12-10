@@ -337,3 +337,4 @@
 }
 .result-stamp { font-size: clamp(34px, 9.5vw, 80px); max-width: calc(100vw - 24px); text-align: center; }
 .sneak-toast { width: 40px; right: -16px; top: 66%; }
+.feed-empty, .lb-empty { display: flex; align-items: center; gap: 12px; padding: 14px 10px; font-weight: 800; color: var(--ink-2); font-size: 14px; }

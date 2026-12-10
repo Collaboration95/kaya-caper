@@ -3,21 +3,31 @@ import { useState } from 'react'
 import { Kopi } from '../art/Kopi'
 import { randomDetective } from '../data/players'
 import { Logo } from '../components/Logo'
+import { savePlayer } from '../lib/api'
 
 export function Join({ onJoined, onBack }: { onJoined: (name: string) => void; onBack: () => void }) {
   const [name, setName] = useState(randomDetective)
   const [spin, setSpin] = useState(0)
   const [alts] = useState(() => [randomDetective(), randomDetective(), randomDetective()])
   const [stage, setStage] = useState<'pick' | 'auth' | 'done'>('pick')
+  const [uid, setUid] = useState<string | null>(null)
+  const [authErr, setAuthErr] = useState(false)
 
   const reroll = () => {
     setSpin((s) => s + 1)
     setName(randomDetective())
   }
-  const go = () => {
+  const go = async () => {
     setStage('auth')
-    setTimeout(() => setStage('done'), 900)
-    setTimeout(() => onJoined(name), 1700)
+    const t0 = Date.now()
+    try {
+      setUid(await savePlayer(name))
+    } catch {
+      setAuthErr(true) // still playable: the board falls back to the in-browser engine
+    }
+    // keep the badge moment readable even when auth is instant
+    setTimeout(() => setStage('done'), Math.max(0, 700 - (Date.now() - t0)))
+    setTimeout(() => onJoined(name), Math.max(0, 1500 - (Date.now() - t0)))
   }
 
   return (
@@ -70,7 +80,7 @@ export function Join({ onJoined, onBack }: { onJoined: (name: string) => void; o
       <div className="auth-line mono">
         <span className={stage === 'pick' ? '' : 'ok'}>{stage === 'pick' ? '○' : stage === 'auth' ? '◌' : '●'}</span>
         supabase.auth.signInAnonymously()
-        {stage === 'done' && <span className="ok"> → uid 3f9a…c21 ✓</span>}
+        {stage === 'done' && (authErr ? <span> → offline, playing locally</span> : <span className="ok"> → uid {uid?.slice(0, 4)}…{uid?.slice(-3)} ✓</span>)}
       </div>
       <p className="fine">No email. No password. One tap.</p>
     </div>

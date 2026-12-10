@@ -1,10 +1,11 @@
 import { motion } from 'framer-motion'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Kopi } from '../art/Kopi'
 import { Handcuffs, KayaToast } from '../art/Props'
 import { SuspectArt } from '../art/SuspectArt'
-import { fmtTime, LEADERBOARD } from '../data/players'
-import { STALL_META, SUSPECTS, THIEF_ID } from '../data/suspects'
+import { fmtTime } from '../data/players'
+import { fetchLeaderboard } from '../lib/api'
+import { STALL_META, SUSPECTS } from '../data/suspects'
 import type { GameResult } from './Board'
 
 const CONFETTI = ['#23B26D', '#FFC23D', '#EE4B37', '#8B7CF6', '#4B8FE8', '#fff']
@@ -42,14 +43,22 @@ function Confetti() {
   )
 }
 
-export function rankFor(r: GameResult) {
-  return 1 + LEADERBOARD.filter((p) => p.queries < r.queries || (p.queries === r.queries && p.ms < r.ms)).length
+/** Room rank from the real leaderboard (Postgres view), counting only strictly better runs. */
+function useRank(r: GameResult) {
+  const [rank, setRank] = useState<string>('…')
+  useEffect(() => {
+    if (!r.win) return
+    fetchLeaderboard()
+      .then((rows) => setRank(`#${1 + rows.filter((p) => p.queries < r.queries || (p.queries === r.queries && p.ms < r.ms)).length}`))
+      .catch(() => setRank('—'))
+  }, [r])
+  return rank
 }
 
 export function Result({ result, name, onBoard, onAgain }: { result: GameResult; name: string; onBoard: () => void; onAgain: () => void }) {
-  const thief = SUSPECTS[THIEF_ID]
+  const thief = SUSPECTS[result.culpritId]
   const accused = SUSPECTS[result.accusedId]
-  const rank = rankFor(result)
+  const rank = useRank(result)
 
   if (result.win) {
     return (
@@ -75,7 +84,7 @@ export function Result({ result, name, onBoard, onAgain }: { result: GameResult;
           {[
             ['Queries', String(result.queries)],
             ['Time', fmtTime(result.ms)],
-            ['Room rank', `#${rank}`],
+            ['Room rank', rank],
           ].map(([k, v], i) => (
             <motion.div key={k} className="stat-card card" initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.6 + i * 0.12 }}>
               <small>{k}</small>
