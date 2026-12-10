@@ -187,7 +187,22 @@ export function Board({ name, onFinish }: { name: string; onFinish: (r: GameResu
   const zeroNotNull = zeroNoNull && left === 0
   const accusing = accusingId
   const lastSurvivor = left === 1 ? [...outcome.survivors][0] : null
-  const clue = CLUES[clueCount - 1]
+  const [viewIdx, setViewIdx] = useState<number | null>(null)
+  useEffect(() => setViewIdx(null), [clueCount])
+  const clue = CLUES[viewIdx ?? clueCount - 1]
+
+  // First-run coaching: walk a new detective through clue 1 one chip at a time, until their first RUN.
+  const coach = useMemo(() => {
+    if (log.length > 0) return { suggest: null, guide: null }
+    if (isComplete(tokens)) return { suggest: null, guide: 'Nice. Now hit RUN ▶' }
+    const target = CLUES[0].hint
+    const onTrack = tokens.length < target.length && tokens.every((t, i) => JSON.stringify(t) === JSON.stringify(target[i]))
+    if (!onTrack) return { suggest: null, guide: null }
+    const next = target[tokens.length]
+    const label = next.k === 'col' ? next.v : next.k === 'op' ? next.v : next.k === 'val' ? String(next.v) : ''
+    const guide = tokens.length === 0 ? `Clue 1 says slippers. Tap ${label} 👇` : `Now tap ${label} 👇`
+    return { suggest: next, guide }
+  }, [log.length, tokens])
 
   return (
     <div className="board-screen">
@@ -207,13 +222,26 @@ export function Board({ name, onFinish }: { name: string; onFinish: (r: GameResu
         <section className="board-main">
           <div className="clue-zone">
             <AnimatePresence mode="wait">
-              <ClueCard key={clue.id} clue={clue} />
+              <ClueCard key={clue.id} clue={clue} onTap={() => !busy && setTokens(clue.hint)} />
             </AnimatePresence>
             <div className="clue-meta">
               <div className="clue-dots">
-                {CLUES.map((c, i) => (
-                  <span key={c.id} className={`clue-dot ${i < clueCount ? 'on' : ''}`} title={c.text}>{i < clueCount ? c.emoji : '?'}</span>
-                ))}
+                {CLUES.map((c, i) =>
+                  i < clueCount ? (
+                    <button
+                      key={c.id}
+                      className={`clue-dot on ${c.id === clue.id ? 'current' : ''}`}
+                      title={c.text}
+                      aria-label={`Show clue ${c.id}`}
+                      aria-pressed={c.id === clue.id}
+                      onClick={() => setViewIdx(i)}
+                    >
+                      {c.emoji}
+                    </button>
+                  ) : (
+                    <span key={c.id} className="clue-dot" aria-label={`Clue ${c.id} not heard yet`}>?</span>
+                  ),
+                )}
               </div>
               {nextIn > 0 ? (
                 <div className="next-clue">
@@ -264,7 +292,7 @@ export function Board({ name, onFinish }: { name: string; onFinish: (r: GameResu
 
         <aside className="board-side">
           <div className="card side-card qb-card">
-            <QueryBuilder tokens={tokens} onChange={setTokens} onRun={run} distinct={distinct} busy={busy} />
+            <QueryBuilder tokens={tokens} onChange={setTokens} onRun={run} distinct={distinct} busy={busy} suggest={coach.suggest} guide={coach.guide} />
           </div>
 
           <div className="card side-card log-card">

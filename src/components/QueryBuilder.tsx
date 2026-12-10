@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
+import { useEffect, useRef } from 'react'
 import {
   COLUMN_VALUES,
   COLUMNS,
@@ -25,12 +26,17 @@ export function QueryBuilder({
   onRun,
   distinct,
   busy,
+  suggest,
+  guide,
 }: {
   tokens: Token[]
   onChange: (t: Token[]) => void
   onRun: () => void
   distinct: boolean
   busy?: boolean
+  /** first-run coaching: the next chip to tap (pulses), and what to say about it */
+  suggest?: Token | null
+  guide?: string | null
 }) {
   const exp = expecting(tokens)
   const last = tokens[tokens.length - 1]
@@ -60,6 +66,23 @@ export function QueryBuilder({
   }
 
   const ready = isComplete(tokens) && !busy
+  const tray = useRef<HTMLDivElement>(null)
+  // keep the coached chip on screen when the tray scrolls sideways on phones
+  const suggestKey = suggest ? JSON.stringify(suggest) : ''
+  useEffect(() => {
+    const el = tray.current
+    if (!el || !suggestKey) return
+    const t = setTimeout(() => {
+      const chip = el.querySelector<HTMLElement>('.chip.suggest')
+      if (!chip) return
+      const over = chip.offsetLeft + chip.offsetWidth - (el.scrollLeft + el.clientWidth)
+      const under = chip.offsetLeft - el.scrollLeft
+      if (over > 0) el.scrollTo({ left: el.scrollLeft + over + 16, behavior: 'smooth' })
+      else if (under < 0) el.scrollTo({ left: chip.offsetLeft - 16, behavior: 'smooth' })
+    }, 250)
+    return () => clearTimeout(t)
+  }, [suggestKey, exp])
+  const sameTok = (a: Token, b?: Token | null) => !!b && JSON.stringify(a) === JSON.stringify(b)
 
   return (
     <div className="qb">
@@ -72,7 +95,7 @@ export function QueryBuilder({
       </div>
 
       <div className="qb-prompt">
-        <span>{PROMPT[exp]}</span>
+        <span className={guide ? 'qb-guide' : undefined}>{guide ?? PROMPT[exp]}</span>
         <div style={{ display: 'flex', gap: 6 }}>
           <button className="chip" style={{ padding: '4px 10px', fontSize: 13 }} onClick={() => onChange(tokens.slice(0, -1))} disabled={!tokens.length} aria-label="Delete last chip">
             ⌫
@@ -83,12 +106,12 @@ export function QueryBuilder({
         </div>
       </div>
 
-      <div className="qb-tray">
+      <div className="qb-tray" ref={tray}>
         <AnimatePresence mode="popLayout" initial={false}>
           {chips.map((c, i) => (
             <motion.button
               key={`${exp}-${c.key}`}
-              className={`chip ${c.cls}`}
+              className={`chip ${c.cls} ${sameTok(c.tok, suggest) ? 'suggest' : ''}`}
               initial={{ scale: 0.4, opacity: 0, y: 8 }}
               animate={{ scale: 1, opacity: 1, y: 0, transition: { delay: i * 0.03, type: 'spring', stiffness: 500, damping: 22 } }}
               exit={{ scale: 0.4, opacity: 0, transition: { duration: 0.1 } }}
@@ -100,7 +123,7 @@ export function QueryBuilder({
         </AnimatePresence>
       </div>
 
-      <button className={`btn block ${ready ? '' : 'ghost'}`} onClick={onRun} disabled={!ready}>
+      <button className={`btn block ${ready ? '' : 'ghost'} ${ready && guide ? 'pulse' : ''}`} onClick={onRun} disabled={!ready}>
         {busy ? 'Running…' : 'RUN QUERY ▶'}
       </button>
     </div>
