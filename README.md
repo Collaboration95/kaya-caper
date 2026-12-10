@@ -1,4 +1,4 @@
-<img src="docs/art/kopi-animated.svg" width="180" height="180" alt="Detective Kopi, a kopi cup in a deerstalker, sweeps a magnifying glass and catches a sneaky violet NULL ghost">
+<img src="docs/art/thief-sneak.svg" width="720" alt="Ah Huat, the bucket-hatted thief, tiptoes through a hawker centre clutching the last kaya toast, ducks behind the violet NULL stall as a giant WHERE magnifying glass sweeps past, peeks out with shifty eyes, then slips away">
 
 # Kaya Caper: a hawker whodunit you solve with SQL
 
