@@ -1,10 +1,11 @@
 import { motion } from 'framer-motion'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Kopi } from '../art/Kopi'
 import { Handcuffs, KayaToast } from '../art/Props'
 import { SuspectArt } from '../art/SuspectArt'
 import { fmtTime } from '../data/players'
 import { fetchLeaderboard } from '../lib/api'
+import { drawWinCard, shareText, shareWin, type ShareOutcome } from '../lib/share'
 import { STALL_META, SUSPECTS } from '../data/suspects'
 import type { GameResult } from './Board'
 
@@ -59,6 +60,25 @@ export function Result({ result, name, onBoard, onAgain }: { result: GameResult;
   const thief = SUSPECTS[result.culpritId]
   const accused = SUSPECTS[result.accusedId]
   const rank = useRank(result)
+  const mug = useRef<HTMLDivElement>(null)
+  // Pre-draw the share card so the tap goes straight to navigator.share (Safari wants it inside the gesture).
+  const [png, setPng] = useState<Blob | null>(null)
+  const [shareState, setShareState] = useState<ShareOutcome | null>(null)
+  useEffect(() => {
+    if (!result.win) return
+    const t = setTimeout(() => {
+      const art = [...(mug.current?.querySelectorAll('svg') ?? [])] as SVGSVGElement[]
+      drawWinCard({ player: name, thief: thief.name, queries: result.queries, time: fmtTime(result.ms), rank, fixed: result.fixed, art })
+        .then(setPng)
+        .catch(() => setPng(null))
+    }, 900)
+    return () => clearTimeout(t)
+  }, [result, name, thief.name, rank])
+  const share = async () => {
+    const out = await shareWin(shareText({ thief: thief.name, queries: result.queries, time: fmtTime(result.ms), fixed: result.fixed }), png)
+    setShareState(out)
+    if (out === 'copied') setTimeout(() => setShareState(null), 2200)
+  }
 
   if (result.win) {
     return (
@@ -69,7 +89,7 @@ export function Result({ result, name, onBoard, onAgain }: { result: GameResult;
         </motion.div>
         <div className="result-hero">
           <Kopi className="result-kopi bob" mood="happy" />
-          <motion.div className="mugshot" initial={{ y: 40, opacity: 0, rotate: 6 }} animate={{ y: 0, opacity: 1, rotate: 2 }} transition={{ delay: 0.3, type: 'spring' }}>
+          <motion.div ref={mug} className="mugshot" initial={{ y: 40, opacity: 0, rotate: 6 }} animate={{ y: 0, opacity: 1, rotate: 2 }} transition={{ delay: 0.3, type: 'spring' }}>
             <div className="mugshot-board mono">HPD · #042 · {thief.name.toUpperCase()}</div>
             <SuspectArt s={thief} />
             <div className="mugshot-cuffs"><Handcuffs /></div>
@@ -101,6 +121,9 @@ export function Result({ result, name, onBoard, onAgain }: { result: GameResult;
           {result.queries <= 5 && <span className="badge-chip yolk">⚡ Efficient WHERE-er</span>}
         </div>
         <div className="result-cta">
+          <button className="btn" onClick={share} aria-live="polite">
+            {shareState === 'copied' ? 'Copied! Paste it anywhere ✓' : shareState === 'failed' ? 'Couldn’t share 😕' : '📣 Share my win'}
+          </button>
           <button className="btn yolk" onClick={onBoard}>See leaderboard →</button>
           <button className="btn ghost" onClick={onAgain}>New case</button>
         </div>
