@@ -6,6 +6,8 @@
 
 Someone stole the last kaya toast at the hawker centre. 64 suspects. Catch the thief with `WHERE` clauses. **Every tap adds a chip to a real `WHERE`, Postgres runs it, and every face that doesn't match goes poof.** Fewest queries wins.
 
+[**Join the live case ↗**](https://18-139-127-128.sslip.io/arcade/kaya-caper/) · [**Try a solo case ↗**](https://18-139-127-128.sslip.io/arcade/kaya-caper/play/) · [**All games ↗**](https://18-139-127-128.sslip.io/arcade/)
+
 [**How to play ↓**](#how-to-play) · [**The NULL twist ↓**](#the-twist-null-is-not-a-value) · [**Inside the case file ↓**](#inside-the-case-file) · [**Run locally ↓**](#run-locally)
 
 ![Kaya Caper: Detective Kopi, the suspect board and the query stall <> 'drinks'](docs/images/banner.jpg)
